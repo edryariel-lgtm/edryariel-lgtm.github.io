@@ -24,7 +24,7 @@ const setSync=s=>{$('#sync').className='sync '+s};
 /* ---------- writes (serial queue) ---------- */
 let q=Promise.resolve(),pend=0,pendLive=0;
 function W(fn){pend++;setSync('saving');q=q.then(fn).then(()=>setSync(pend>1?'saving':''),e=>{console.error(e);setSync('err');toast('השמירה נכשלה – בדוק חיבור ונסה שוב')}).finally(()=>{pend--});return q}
-function rowOf(t,d){if(t==='games')return {id:d.id,date:d.date,loc:d.loc,loc_name:d.locName||null,entries:d.entries||[],created:d.created||Date.now()};return {id:d.id,name:d.name,archived:!!d.archived,created:d.created||Date.now()}}
+function rowOf(t,d){if(t==='games')return {id:d.id,date:d.date,loc:d.loc,loc_name:d.locName||null,entries:d.entries||[],created:d.created||Date.now(),started:d.started||null,ended:d.ended||null};return {id:d.id,name:d.name,archived:!!d.archived,created:d.created||Date.now()}}
 const chk=r=>{if(r.error)throw r.error;return r};
 const setDoc=(p,d)=>{const [t]=p.split('/');return W(async()=>chk(await S.sb.from(t).upsert(rowOf(t,d))))};
 const delDoc=p=>{const [t,id]=p.split('/');return W(async()=>chk(await S.sb.from(t).delete().eq('id',id)))};
@@ -47,6 +47,12 @@ addEventListener('hashchange',()=>{setTab();scrollTo(0,0)});
 
 /* ---------- live game ---------- */
 const seatTot=s=>sum(s.buys||[]);
+const hm=ms=>{const m=Math.max(0,Math.floor(ms/60000));return `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`};
+const clockOf=t=>{const d=new Date(t);return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+const durTxt=(a,b)=>`<span class="num">${hm(b-a)}</span> שעות`;
+const perHour=(tot,a,b)=>(b-a)>=30*60000?Math.round(tot/((b-a)/3600000)):null;
+function clockHtml(g){if(!g.started)return '';return `<span class="clock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><b class="num" id="clk">${hm(Date.now()-g.started)}</b><span>מאז ${clockOf(g.started)}</span></span>`}
+setInterval(()=>{const c=document.getElementById('clk');if(c&&S.live?.started)c.textContent=hm(Date.now()-S.live.started)},15000);
 function seatPos(i){const a=(90+i*(360/SEATS))*Math.PI/180;return {x:50-46*Math.cos(a),y:50+44*Math.sin(a)}}
 function renderGame(){
   const el=$('#game');
@@ -61,7 +67,7 @@ function renderGame(){
     if(!s)return S.admin?`<button class="seat empty" style="${st}" data-seat="${i}" aria-label="הושב שחקן במושב ${i+1}">+</button>`:`<div class="seat empty ro" style="${st}"></div>`;
     const nm=pname(s.p,s.n).split(' '),b=s.buys||[];const bk=b.length>4?`…${b.slice(-3).join('·')}`:b.join('·');
     return `<button class="seat${s.left?' left':''}" style="${st}" data-seat="${i}"><span class="nm">${esc(nm[0])}<br>${esc(nm.slice(1).join(' '))}</span><span class="tot num">${fmt(seatTot(s))} ₪</span>${s.left?`<span class="lf num">פרט ${fmt(s.out)} ₪</span>`:`<span class="bk num">${esc(bk)||'—'}</span>`}</button>`}).join('');
-  el.innerHTML=`<div class="ghead"><div class="meta"><b>${esc(fdate(g.date,1))}</b><span class="mut">אצל ${esc(pname(g.loc))}</span></div>${S.admin?`<button class="btn sm ghost" id="edl">שינוי תאריך / מיקום</button>`:''}</div>
+  el.innerHTML=`<div class="ghead"><div class="meta"><b>${esc(fdate(g.date,1))}</b><span class="mut">אצל ${esc(pname(g.loc))}</span>${clockHtml(g)}</div>${S.admin?`<button class="btn sm ghost" id="edl">שינוי תאריך / מיקום</button>`:''}</div>
   <div class="tbl"><div class="rim"><div class="felt"><div class="line"></div><div class="pot"><small>על השולחן</small><b class="num">${fmt(pot-out)} ₪</b><small>${seated.filter(s=>!s.left).length} משחקים · סה״כ נכנס ${fmt(pot)} ₪</small></div></div></div>${seats}</div>
   ${S.admin?`<div class="acts"><button class="btn gold" id="sum">סיכום משחק</button><div class="row"><button class="btn sm" id="one">פריטת שחקן בודד</button><button class="btn sm danger" id="cancel">ביטול משחק</button></div></div>`:`<p class="note" style="text-align:center">צפייה בלבד – השולחן מתעדכן בזמן אמת</p>`}`;
   el.querySelectorAll('[data-seat]').forEach(b=>b.onclick=()=>{const i=+b.dataset.seat;g.seats[i]?seatSheet(i):pickSheet(i)});
@@ -71,9 +77,9 @@ function renderGame(){
 function startSheet(edit){
   const g=S.live,list=edit?allP():activeP();
   sheet(`<h3>${edit?'עדכון פרטי הערב':'משחק חדש'}</h3><div class="stack2"><label class="field">תאריך<input type="date" id="d" value="${esc(edit?g.date:today())}"></label>
-  <label class="field">מיקום – אצל מי משחקים?<select id="l">${opts(list,edit?g.loc:'','בחר שחקן')}</select></label><button class="btn gold" id="go">${edit?'עדכון':'פתח שולחן'}</button></div>`,b=>{
+  <label class="field">מיקום – אצל מי משחקים?<select id="l">${opts(list,edit?g.loc:'','בחר שחקן')}</select></label>${edit?`<label class="field">שעת התחלה<input type="time" id="t" value="${esc(g.started?clockOf(g.started):'')}"></label>`:''}<button class="btn gold" id="go">${edit?'עדכון':'פתח שולחן'}</button></div>`,b=>{
     b.querySelector('#go').onclick=()=>{const d=b.querySelector('#d').value,l=b.querySelector('#l').value;if(!d||!l){toast('צריך לבחור תאריך ומיקום');return}
-      if(edit){const n=L();n.date=d;n.loc=l;setLive(n)}else setLive({date:d,loc:l,seats:Array(SEATS).fill(null),started:Date.now()});closeSheet()}})
+      if(edit){const n=L();n.date=d;n.loc=l;const tv=b.querySelector('#t').value;if(tv){const [hh,mi]=tv.split(':').map(Number),st=new Date(n.started||Date.now());st.setHours(hh,mi,0,0);if(st.getTime()>Date.now())st.setDate(st.getDate()-1);n.started=st.getTime()}setLive(n)}else setLive({date:d,loc:l,seats:Array(SEATS).fill(null),started:Date.now()});closeSheet()}})
 }
 function pickSheet(i){
   if(!S.admin)return;const used=new Set(S.live.seats.filter(Boolean).map(s=>s.p));
@@ -118,6 +124,7 @@ function summarySheet(){
   if(!rows.length){toast('אין שחקנים בשולחן');return}
   sheet(`<h3>סיכום משחק</h3><p class="note">הזן כמה כל שחקן לקח בסוף הערב (אפשר 0). שחקנים שכבר פרטו מופיעים עם הסכום שלהם.</p>
   <div style="margin-top:10px">${rows.map(o=>`<div class="srow"><b>${esc(pname(o.s.p,o.s.n))}</b><span class="mut num" style="font-size:14px">נכנס ${fmt(seatTot(o.s))}</span><input class="inp" type="number" inputmode="decimal" min="0" placeholder="0" data-i="${o.i}" value="${o.s.left?esc(o.s.out):''}"></div>`).join('')}</div>
+  ${g.started?(()=>{const now=Date.now(),tin=sum(rows.map(o=>seatTot(o.s))),ph=perHour(tin,g.started,now);return `<p class="note" style="margin-top:12px">משך הערב: <b>${durTxt(g.started,now)}</b> (<span class="num">${clockOf(g.started)}–${clockOf(now)}</span>)${ph?` · נכנסו בממוצע <b class="num">${fmt(ph)} ₪</b> לשעה`:''}</p>`})():''}
   <div class="stack2"><div class="bal" id="bal"></div><button class="btn gold" id="save">שמירת הערב</button></div>`,b=>{
     let force=false;
     const calc=()=>{const tin=sum(rows.map(o=>seatTot(o.s))),tout=sum([...b.querySelectorAll('[data-i]')].map(x=>+x.value||0)),d=r1(tout-tin),bad=Math.abs(d)>TOL;
@@ -128,7 +135,7 @@ function summarySheet(){
     b.querySelector('#save').onclick=()=>{if(calc()&&!force){force=true;b.querySelector('#save').textContent='שמירה למרות הפער';toast('הפער גדול מ-15 ₪. לחץ שוב כדי לשמור בכל זאת');return}
       const outs={};b.querySelectorAll('[data-i]').forEach(x=>outs[x.dataset.i]=r1(+x.value||0));
       const entries=rows.map(o=>({p:o.s.p,n:pname(o.s.p,o.s.n),in:seatTot(o.s),out:outs[o.i],buys:o.s.buys})).filter(e=>e.in||e.out);
-      const id=uid('g');setDoc('games/'+id,{id,date:g.date,loc:g.loc,locName:pname(g.loc),entries,created:Date.now()});setLive(null);closeSheet();toast('הערב נשמר בהיסטוריה');go('history')};
+      const id=uid('g');setDoc('games/'+id,{id,date:g.date,loc:g.loc,locName:pname(g.loc),entries,created:Date.now(),started:g.started||null,ended:g.started?Date.now():null});setLive(null);closeSheet();toast('הערב נשמר בהיסטוריה');go('history')};
   })
 }
 
@@ -143,7 +150,7 @@ function renderHistory(){
   const gs=sortedG();
   el.innerHTML=`<div class="sec-h"><h2>משחקי עבר</h2>${S.admin?`<button class="btn sm gold" id="addg">+ הוספת ערב ידנית</button>`:''}</div>
   ${gs.length?`<div class="games">${gs.map(g=>{const es=[...g.entries].sort((a,b)=>(b.out-b.in)-(a.out-a.in)),t=gTot(g);
-    return `<article class="card gcard"><h3>${esc(fdate(g.date,1))}</h3><div class="sub"><span>אצל ${esc(pname(g.loc,g.locName))}</span><span>${es.length} שחקנים</span><span>קופה ${money(t.tin)}</span>${balBadge(g)}</div>
+    return `<article class="card gcard"><h3>${esc(fdate(g.date,1))}</h3><div class="sub"><span>אצל ${esc(pname(g.loc,g.locName))}</span><span>${es.length} שחקנים</span>${g.started&&g.ended?`<span>${durTxt(g.started,g.ended)}${perHour(t.tin,g.started,g.ended)?` · <span class="num">${fmt(perHour(t.tin,g.started,g.ended))} ₪</span> לשעה`:''}</span>`:''}<span>קופה ${money(t.tin)}</span>${balBadge(g)}</div>
     <div class="scroll"><table><thead><tr><th></th><th>שחקן</th><th class="n">כניסות ₪</th><th class="n">משיכות ₪</th><th class="n">נטו ₪</th></tr></thead><tbody>
     ${es.map((e,i)=>`<tr><td class="rk">${i+1}</td><td>${esc(pname(e.p,e.n))}</td><td class="n">${nm(e.in)}</td><td class="n">${nm(e.out)}</td><td class="n"><b>${sn(e.out-e.in)}</b></td></tr>`).join('')}
     </tbody><tfoot><tr><td></td><td>סה״כ</td><td class="n">${nm(t.tin)}</td><td class="n">${nm(t.tout)}</td><td class="n">${sn(t.tout-t.tin)}</td></tr></tfoot></table></div>
@@ -195,7 +202,7 @@ function renderStats(){
   const avgS=a=>a.length?sn(sum(a)/a.length):'<span class="mut">—</span>';
   const streak=p=>p.cs>0?`<span class="pos">${p.cur} ברווח</span>`:p.cs<0?`<span class="neg">${p.cur} בהפסד</span>`:'<span class="mut">—</span>';
   el.innerHTML=`<div class="sec-h"><h2>סטטיסטיקות</h2>${seg}</div>
-  <div class="tiles"><div class="tile"><small>ערבים</small><b class="num">${gs.length}</b></div><div class="tile"><small>סה״כ כסף ששוחק</small><b>${money(sum(pots.map(x=>x.t)))}</b></div><div class="tile"><small>קופה ממוצעת לערב</small><b>${money(sum(pots.map(x=>x.t))/gs.length)}</b></div><div class="tile"><small>הקופה הגדולה</small><b>${money(big.t)}</b><span>${esc(fdate(big.g.date))} אצל ${esc(pname(big.g.loc,big.g.locName))}</span></div></div>
+  <div class="tiles"><div class="tile"><small>ערבים</small><b class="num">${gs.length}</b>${(()=>{const tm=gs.filter(g=>g.started&&g.ended);return tm.length?`<span>ערב ממוצע: <span class="num" style="display:inline">${hm(sum(tm.map(g=>g.ended-g.started))/tm.length)}</span> שעות</span>`:''})()}</div><div class="tile"><small>סה״כ כסף ששוחק</small><b>${money(sum(pots.map(x=>x.t)))}</b></div><div class="tile"><small>קופה ממוצעת לערב</small><b>${money(sum(pots.map(x=>x.t))/gs.length)}</b></div><div class="tile"><small>הקופה הגדולה</small><b>${money(big.t)}</b><span>${esc(fdate(big.g.date))} אצל ${esc(pname(big.g.loc,big.g.locName))}</span></div></div>
   <div class="card st"><h3>טבלת רווחים כללית</h3><p class="note">מהרווחי ביותר להפסדי ביותר</p>${tbl([['#'],['שחקן'],['ערבים',1],['כניסות ₪',1],['משיכות ₪',1],['רווח נקי ₪',1]],P.map((p,i)=>`<tr><td class="rk">${i+1}</td><td><b>${esc(p.name)}</b></td><td class="n num">${p.n}</td><td class="n">${nm(p.in)}</td><td class="n">${nm(p.out)}</td><td class="n"><b>${sn(p.net)}</b></td></tr>`))}</div>
   <div class="card st"><h3>הרווח המצטבר לאורך הזמן</h3><p class="note">בחר שחקנים כדי להדגיש את הקו שלהם</p><div class="legend" id="lg">${P.map(p=>`<button data-c="${esc(p.id)}" class="${(S.chartSel||[]).includes(p.id)?'on':''}">${esc(p.name)}</button>`).join('')}</div><div class="fig"><svg id="ch" role="img" aria-label="גרף רווח מצטבר"></svg></div></div>
   <div class="card st"><h3>ביצועים לערב</h3><p class="note">ממוצע לערב ועקביות. תשואה = רווח נקי ביחס לסך הכניסות.</p>${tbl([['שחקן'],['רווח ממוצע ₪',1],['ערבים ברווח',1],['כניסה ממוצעת ₪',1],['תשואה',1]],[...P].sort((a,b)=>b.avg-a.avg).map(p=>`<tr><td>${esc(p.name)}</td><td class="n">${sn(p.avg)}</td><td class="n num">${Math.round(p.wins/p.n*100)}% <span class="mut">(${p.wins}/${p.n})</span></td><td class="n">${nm(p.in/p.n)}</td><td class="n num ${p.roi>0?'pos':p.roi<0?'neg':''}">${p.roi>0?'+':''}${Math.round(p.roi)}%</td></tr>`))}</div>
