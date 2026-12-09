@@ -92,7 +92,7 @@ function seatSheet(i){
   <div style="display:flex;gap:8px"><input class="inp" id="cu" type="number" inputmode="decimal" min="0" placeholder="סכום אחר"><button class="btn" id="cua">הוסף</button></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="undo" ${b.length?'':'disabled'}>ביטול כניסה אחרונה${b.length?` (${fmt(b[b.length-1])})`:''}</button><button class="btn sm" id="co">פריטה</button></div>`}
   <button class="btn sm danger" id="rm">הסרה מהכיסא</button></div>`,x=>{
-    const add=a=>{a=r1(a);if(!(a>0)){toast('סכום לא תקין');return}const n=L();n.seats[i].buys.push(a);setLive(n);seatSheet(i);toast(`נוסף ${fmt(a)} ₪ ל${pname(s.p,s.n)}`)};
+    const add=a=>{a=r1(a);if(!(a>0)){toast('סכום לא תקין');return}const n=L();n.seats[i].buys.push(a);setLive(n);closeSheet();toast(`נוסף ${fmt(a)} ₪ ל${pname(s.p,s.n)}`)};
     x.querySelectorAll('[data-a]').forEach(k=>k.onclick=()=>add(+k.dataset.a));
     const cu=x.querySelector('#cua');cu&&(cu.onclick=()=>add(+x.querySelector('#cu').value));
     const u=x.querySelector('#undo');u&&(u.onclick=()=>{const n=L();const v=n.seats[i].buys.pop();setLive(n);seatSheet(i);toast(`בוטלה כניסה של ${fmt(v)} ₪`)});
