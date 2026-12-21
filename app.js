@@ -276,24 +276,36 @@ function setRole(sess){const em=(sess?.user?.email||'').toLowerCase();S.admin=em
   const r=$('#role');r.textContent=S.admin?'מנהל':em?'מחובר (צפייה)':'צפייה · כניסה';r.classList.toggle('admin',S.admin);if(S.ready)render()}
 function loginSheet(){
   if(S.email){sheet(`<h3>${S.admin?'מחובר כמנהל':'מחובר'}</h3><p class="note num">${esc(S.email)}</p>${S.admin?'':'<p class="note">רק המנהל יכול לערוך נתונים.</p>'}<div class="stack2"><button class="btn" id="out">התנתקות</button></div>`,b=>b.querySelector('#out').onclick=async()=>{await S.sb.auth.signOut();closeSheet();toast('התנתקת')});return}
-  sheet(`<h3>כניסת מנהל</h3><p class="note">הצפייה פתוחה לכולם. כניסה נדרשת רק כדי לערוך.</p><form class="stack2" id="lf"><label class="field">מייל<input type="email" id="em" autocomplete="username" dir="ltr" value="${esc(ADMIN)}"></label><label class="field">סיסמה<input type="password" id="pw" autocomplete="current-password" dir="ltr" minlength="6"></label><div class="bal" id="lm" style="display:none"></div><button class="btn gold">כניסה</button><button class="btn ghost" type="button" id="su">פעם ראשונה? יצירת סיסמה</button></form>`,b=>{
+  sheet(`<h3>כניסת מנהל</h3><p class="note">הצפייה פתוחה לכולם. כניסה נדרשת רק כדי לערוך.</p><form class="stack2" id="lf"><label class="field">מייל<input type="email" id="em" autocomplete="username" dir="ltr" value="${esc(ADMIN)}"></label><label class="field">סיסמה<input type="password" id="pw" autocomplete="current-password" dir="ltr" minlength="6"></label><div class="bal" id="lm" style="display:none"></div><button class="btn gold">כניסה</button><button class="btn ghost" type="button" id="fg">שכחתי סיסמה</button><button class="btn ghost" type="button" id="su">פעם ראשונה? יצירת סיסמה</button></form>`,b=>{
     const msg=(t,bad)=>{const m=b.querySelector('#lm');m.style.display='';m.className='bal '+(bad?'bad':'good');m.textContent=t};
     const vals=()=>[b.querySelector('#em').value.trim().toLowerCase(),b.querySelector('#pw').value];
     b.querySelector('#lf').onsubmit=async e=>{e.preventDefault();const [em,pw]=vals();const {error}=await S.sb.auth.signInWithPassword({email:em,password:pw});
       if(error)msg(/confirm/i.test(error.message)?'המייל עוד לא אושר. פתח את מייל האישור שנשלח אליך ולחץ על הקישור.':'מייל או סיסמה שגויים.',1);else{closeSheet();toast('נכנסת בהצלחה')}};
+    b.querySelector('#fg').onclick=async()=>{const [em]=vals();if(!em){msg('הזן את המייל שלך.',1);return}
+      const {error}=await S.sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+      msg(error?'השליחה נכשלה: '+error.message:'נשלח אליך מייל לאיפוס סיסמה. לחץ על הקישור שבו, והאפליקציה תיפתח עם חלון לבחירת סיסמה חדשה.',!!error)};
     b.querySelector('#su').onclick=async()=>{const [em,pw]=vals();if(pw.length<6){msg('בחר סיסמה של 6 תווים לפחות.',1);return}
       const {data,error}=await S.sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.origin+location.pathname}});
       if(error)msg(/registered/i.test(error.message)?'כבר קיים חשבון למייל הזה. נסה להיכנס.':'ההרשמה נכשלה: '+error.message,1);
       else if(data.session){closeSheet();toast('נכנסת בהצלחה')}else msg('נשלח אליך מייל אישור. לחץ על הקישור שבו, ואז חזור לכאן והיכנס.',0)}})
 }
+function newPassSheet(){
+  sheet(`<h3>סיסמה חדשה</h3><p class="note">בחר סיסמה חדשה לכניסת המנהל.</p><form class="stack2" id="nf"><label class="field">סיסמה חדשה<input type="password" id="p1" autocomplete="new-password" dir="ltr" minlength="6"></label><label class="field">שוב, לאימות<input type="password" id="p2" autocomplete="new-password" dir="ltr" minlength="6"></label><div class="bal" id="nm" style="display:none"></div><button class="btn gold">שמירת הסיסמה</button></form>`,b=>{
+    const msg=t=>{const m=b.querySelector('#nm');m.style.display='';m.className='bal bad';m.textContent=t};
+    b.querySelector('#nf').onsubmit=async e=>{e.preventDefault();const a=b.querySelector('#p1').value,c=b.querySelector('#p2').value;
+      if(a.length<6){msg('הסיסמה צריכה להיות לפחות 6 תווים.');return}if(a!==c){msg('הסיסמאות לא זהות.');return}
+      const {error}=await S.sb.auth.updateUser({password:a});if(error){msg('השמירה נכשלה: '+error.message);return}closeSheet();toast('הסיסמה עודכנה, ואתה מחובר')}})
+}
 async function boot(){
   setTab();render();
   boot.t=setTimeout(()=>fail('לא הצלחנו לטעון את הנתונים. בדוק את החיבור לאינטרנט ונסה לפתוח מחדש.'),12000);
   if(!window.supabase?.createClient){fail('לא הצלחנו לטעון את האפליקציה. בדוק חיבור לאינטרנט ורענן.');return}
+  const recovery=/type=recovery/.test(location.hash);
   S.sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   $('#role').onclick=loginSheet;
   const {data:{session}}=await S.sb.auth.getSession();setRole(session);
-  S.sb.auth.onAuthStateChange((_e,sess)=>setRole(sess));
+  S.sb.auth.onAuthStateChange((ev,sess)=>{setRole(sess);if(ev==='PASSWORD_RECOVERY')newPassSheet()});
+  if(recovery&&session){newPassSheet();try{history.replaceState(null,'','#game')}catch{}}
   try{await load()}catch(e){console.error(e);fail('החיבור לשרת נכשל. נסה לרענן.');return}
   S.sb.channel('poker').on('postgres_changes',{event:'*',schema:'public'},reload).subscribe();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
