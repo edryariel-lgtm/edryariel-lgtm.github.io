@@ -189,6 +189,8 @@ function agg(gs){const P={};
   return Object.values(P)}
 function tbl(head,rows){return `<div class="scroll"><table><thead><tr>${head.map(h=>`<th${h[1]?' class="n"':''}>${h[0]}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`}
 let chartData=null;
+const EXCL=new Set(['p10','p11','p12','p13']);
+const profitTbl=(title,list)=>`<div class="card st"><h3>${title}</h3><p class="note">מהרווחי ביותר להפסדי ביותר</p>${tbl([['#'],['שחקן'],['ערבים',1],['כניסות ₪',1],['משיכות ₪',1],['רווח נקי ₪',1]],list.map((p,i)=>`<tr><td class="rk">${i+1}</td><td><b>${esc(p.name)}</b></td><td class="n num">${p.n}</td><td class="n">${nm(p.in)}</td><td class="n">${nm(p.out)}</td><td class="n"><b>${sn(p.net)}</b></td></tr>`))}</div>`;
 function renderStats(){
   const el=$('#stats');if(!S.ready){el.innerHTML=`<div class="state">${S.failed||'טוען…'}</div>`;return}
   const gs=periodGames(),P=agg(gs).sort((a,b)=>b.net-a.net);
@@ -203,14 +205,15 @@ function renderStats(){
   const streak=p=>p.cs>0?`<span class="pos">${p.cur} ברווח</span>`:p.cs<0?`<span class="neg">${p.cur} בהפסד</span>`:'<span class="mut">—</span>';
   el.innerHTML=`<div class="sec-h"><h2>סטטיסטיקות</h2>${seg}</div>
   <div class="tiles"><div class="tile"><small>ערבים</small><b class="num">${gs.length}</b>${(()=>{const tm=gs.filter(g=>g.started&&g.ended);return tm.length?`<span>ערב ממוצע: <span class="num" style="display:inline">${hm(sum(tm.map(g=>g.ended-g.started))/tm.length)}</span> שעות</span>`:''})()}</div><div class="tile"><small>סה״כ כסף ששוחק</small><b>${money(sum(pots.map(x=>x.t)))}</b></div><div class="tile"><small>קופה ממוצעת לערב</small><b>${money(sum(pots.map(x=>x.t))/gs.length)}</b></div><div class="tile"><small>הקופה הגדולה</small><b>${money(big.t)}</b><span>${esc(fdate(big.g.date))} אצל ${esc(pname(big.g.loc,big.g.locName))}</span></div></div>
-  <div class="card st"><h3>טבלת רווחים כללית</h3><p class="note">מהרווחי ביותר להפסדי ביותר</p>${tbl([['#'],['שחקן'],['ערבים',1],['כניסות ₪',1],['משיכות ₪',1],['רווח נקי ₪',1]],P.map((p,i)=>`<tr><td class="rk">${i+1}</td><td><b>${esc(p.name)}</b></td><td class="n num">${p.n}</td><td class="n">${nm(p.in)}</td><td class="n">${nm(p.out)}</td><td class="n"><b>${sn(p.net)}</b></td></tr>`))}</div>
+  ${profitTbl('טבלת רווחים כללית',P.filter(p=>!EXCL.has(p.id)))}
   <div class="card st"><h3>הרווח המצטבר לאורך הזמן</h3><p class="note">בחר שחקנים כדי להדגיש את הקו שלהם</p><div class="legend" id="lg">${P.map(p=>`<button data-c="${esc(p.id)}" class="${(S.chartSel||[]).includes(p.id)?'on':''}">${esc(p.name)}</button>`).join('')}</div><div class="fig"><svg id="ch" role="img" aria-label="גרף רווח מצטבר"></svg></div></div>
   <div class="card st"><h3>ביצועים לערב</h3><p class="note">ממוצע לערב ועקביות. תשואה = רווח נקי ביחס לסך הכניסות.</p>${tbl([['שחקן'],['רווח ממוצע ₪',1],['ערבים ברווח',1],['כניסה ממוצעת ₪',1],['תשואה',1]],[...P].sort((a,b)=>b.avg-a.avg).map(p=>`<tr><td>${esc(p.name)}</td><td class="n">${sn(p.avg)}</td><td class="n num">${Math.round(p.wins/p.n*100)}% <span class="mut">(${p.wins}/${p.n})</span></td><td class="n">${nm(p.in/p.n)}</td><td class="n num ${p.roi>0?'pos':p.roi<0?'neg':''}">${p.roi>0?'+':''}${Math.round(p.roi)}%</td></tr>`))}</div>
   <div class="two"><div class="card st"><h3>הזכיות הגדולות</h3><p class="note">ערב בודד</p>${tbl([['שחקן'],['תאריך'],['רווח ₪',1]],wins.map(x=>`<tr><td>${esc(x.name)}</td><td class="num mut">${esc(fdate(x.date))}</td><td class="n">${sn(x.net)}</td></tr>`))}</div>
   <div class="card st"><h3>ההפסדים הגדולים</h3><p class="note">ערב בודד</p>${tbl([['שחקן'],['תאריך'],['הפסד ₪',1]],loss.map(x=>`<tr><td>${esc(x.name)}</td><td class="num mut">${esc(fdate(x.date))}</td><td class="n">${sn(x.net)}</td></tr>`))}</div></div>
   <div class="card st"><h3>רצפים</h3><p class="note">רצף נוכחי, והרצף הארוך ביותר של ערבים ברציפות</p>${tbl([['שחקן'],['רצף נוכחי'],['שיא ברווח',1],['שיא בהפסד',1]],[...P].sort((a,b)=>b.cs*b.cur-a.cs*a.cur).map(p=>`<tr><td>${esc(p.name)}</td><td>${streak(p)}</td><td class="n num">${p.bw}</td><td class="n num">${p.bl}</td></tr>`))}</div>
   <div class="two"><div class="card st"><h3>מארחים</h3><p class="note">כמה ערבים התקיימו אצל כל אחד</p>${tbl([['מארח'],['ערבים',1],['קופה ממוצעת ₪',1]],H.map(h=>`<tr><td>${esc(h.name)}</td><td class="n num">${h.n}</td><td class="n">${nm(h.pot/h.n)}</td></tr>`))}</div>
-  <div class="card st"><h3>יתרון הבית?</h3><p class="note">רווח ממוצע כשמארחים לעומת כשמשחקים אצל אחרים</p>${tbl([['שחקן'],['בבית ₪',1],['בחוץ ₪',1]],P.filter(p=>p.home.length).map(p=>`<tr><td>${esc(p.name)} <span class="mut">(${p.home.length})</span></td><td class="n">${avgS(p.home)}</td><td class="n">${avgS(p.away)}</td></tr>`))}</div></div>`;
+  <div class="card st"><h3>יתרון הבית?</h3><p class="note">רווח ממוצע כשמארחים לעומת כשמשחקים אצל אחרים</p>${tbl([['שחקן'],['בבית ₪',1],['בחוץ ₪',1]],P.filter(p=>p.home.length).map(p=>`<tr><td>${esc(p.name)} <span class="mut">(${p.home.length})</span></td><td class="n">${avgS(p.home)}</td><td class="n">${avgS(p.away)}</td></tr>`))}</div></div>
+  ${profitTbl('טבלת רווחים כללית-מורחבת',P)}`;
   bindSeg(el);
   const ids=P.map(p=>p.id),cum={};ids.forEach(id=>cum[id]=[0]);
   gs.forEach(g=>{const m={};g.entries.forEach(e=>m[e.p]=r1(e.out-e.in));ids.forEach(id=>{const a=cum[id];a.push(a[a.length-1]+(m[id]||0))})});
