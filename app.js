@@ -262,6 +262,7 @@ function render(){renderGame();renderHistory();renderStats();renderPlayers();if(
   if(S.sheetFn)S.sheetFn()}
 function fail(m){if(S.ready)return;S.failed=m;render()}
 function check(){if(!S.ready&&S.ld.p&&S.ld.g&&S.ld.l){S.ready=true;clearTimeout(boot.t)}if(S.ready)render()}
+const REC=/type=recovery/.test(location.hash);
 const SB_URL='https://rxefuopqpurxhwswmzng.supabase.co',SB_KEY='sb_publishable_1ybz053kKipuCmeFNB0_8Q_s7OC3oC0',ADMIN='edry.ariel@gmail.com';
 async function load(){
   const [p,g,l]=await Promise.all([S.sb.from('players').select('*'),S.sb.from('games').select('*'),S.sb.from('live').select('*').eq('id',1)]);
@@ -275,7 +276,7 @@ let rl;const reload=()=>{clearTimeout(rl);rl=setTimeout(()=>load().then(()=>setS
 function setRole(sess){const em=(sess?.user?.email||'').toLowerCase();S.admin=em===ADMIN;S.email=em;
   const r=$('#role');r.textContent=S.admin?'מנהל':em?'מחובר (צפייה)':'צפייה · כניסה';r.classList.toggle('admin',S.admin);if(S.ready)render()}
 function loginSheet(){
-  if(S.email){sheet(`<h3>${S.admin?'מחובר כמנהל':'מחובר'}</h3><p class="note num">${esc(S.email)}</p>${S.admin?'':'<p class="note">רק המנהל יכול לערוך נתונים.</p>'}<div class="stack2"><button class="btn" id="out">התנתקות</button></div>`,b=>b.querySelector('#out').onclick=async()=>{await S.sb.auth.signOut();closeSheet();toast('התנתקת')});return}
+  if(S.email){sheet(`<h3>${S.admin?'מחובר כמנהל':'מחובר'}</h3><p class="note num">${esc(S.email)}</p>${S.admin?'':'<p class="note">רק המנהל יכול לערוך נתונים.</p>'}<div class="stack2">${S.admin?'<button class="btn gold" id="cp">שינוי סיסמה</button>':''}<button class="btn" id="out">התנתקות</button></div>`,b=>{b.querySelector('#out').onclick=async()=>{await S.sb.auth.signOut();closeSheet();toast('התנתקת')};const cp=b.querySelector('#cp');cp&&(cp.onclick=()=>newPassSheet())});return}
   sheet(`<h3>כניסת מנהל</h3><p class="note">הצפייה פתוחה לכולם. כניסה נדרשת רק כדי לערוך.</p><form class="stack2" id="lf"><label class="field">מייל<input type="email" id="em" autocomplete="username" dir="ltr" value="${esc(ADMIN)}"></label><label class="field">סיסמה<input type="password" id="pw" autocomplete="current-password" dir="ltr" minlength="6"></label><div class="bal" id="lm" style="display:none"></div><button class="btn gold">כניסה</button><button class="btn ghost" type="button" id="fg">שכחתי סיסמה</button><button class="btn ghost" type="button" id="su">פעם ראשונה? יצירת סיסמה</button></form>`,b=>{
     const msg=(t,bad)=>{const m=b.querySelector('#lm');m.style.display='';m.className='bal '+(bad?'bad':'good');m.textContent=t};
     const vals=()=>[b.querySelector('#em').value.trim().toLowerCase(),b.querySelector('#pw').value];
@@ -300,13 +301,14 @@ async function boot(){
   setTab();render();
   boot.t=setTimeout(()=>fail('לא הצלחנו לטעון את הנתונים. בדוק את החיבור לאינטרנט ונסה לפתוח מחדש.'),12000);
   if(!window.supabase?.createClient){fail('לא הצלחנו לטעון את האפליקציה. בדוק חיבור לאינטרנט ורענן.');return}
-  const recovery=/type=recovery/.test(location.hash);
+  const recovery=REC;
   S.sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   $('#role').onclick=loginSheet;
   const {data:{session}}=await S.sb.auth.getSession();setRole(session);
   S.sb.auth.onAuthStateChange((ev,sess)=>{setRole(sess);if(ev==='PASSWORD_RECOVERY')newPassSheet()});
   if(recovery&&session){newPassSheet();try{history.replaceState(null,'','#game')}catch{}}
   try{await load()}catch(e){console.error(e);fail('החיבור לשרת נכשל. נסה לרענן.');return}
+  if(recovery&&!$('#sheet').classList.contains('on')){const {data:{session:s2}}=await S.sb.auth.getSession();if(s2)newPassSheet()}
   S.sb.channel('poker').on('postgres_changes',{event:'*',schema:'public'},reload).subscribe();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
 }
