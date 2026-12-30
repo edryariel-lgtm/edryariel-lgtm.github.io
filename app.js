@@ -54,12 +54,87 @@ const perHour=(tot,a,b)=>(b-a)>=30*60000?Math.round(tot/((b-a)/3600000)):null;
 function clockHtml(g){if(!g.started)return '';return `<span class="clock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><b class="num" id="clk">${hm(Date.now()-g.started)}</b><span>מאז ${clockOf(g.started)}</span></span>`}
 setInterval(()=>{const c=document.getElementById('clk');if(c&&S.live?.started)c.textContent=hm(Date.now()-S.live.started)},15000);
 function seatPos(i){const a=(90+i*(360/SEATS))*Math.PI/180;return {x:50-46*Math.cos(a),y:50+44*Math.sin(a)}}
+/* ---------- rotating facts ---------- */
+const bd=x=>`<bdi dir="ltr">${esc(x)}</bdi>`;
+const nmB=id=>`<b>${esc(pname(id))}</b>`;
+const ORD=['','ראשונה','שנייה','שלישית','רביעית','חמישית','שישית','שביעית','שמינית','תשיעית','עשירית'];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function buildFacts(){
+  const F=[],add=(cat,who,html)=>F.push({cat,who:who||'',html});
+  const act=id=>S.players[id]&&!S.players[id].archived;
+  const gs=[...S.games].sort((a,b)=>a.date.localeCompare(b.date)||(a.created||0)-(b.created||0));
+  const P=agg(gs).filter(p=>act(p.id)).sort((a,b)=>b.net-a.net);
+  const ents=gs.flatMap(g=>g.entries.filter(e=>act(e.p)).map(e=>({...e,net:r1(e.out-e.in),g})));
+  const pots=gs.map(g=>({g,t:gTot(g).tin})),bigPot=pots.reduce((a,b)=>!a||b.t>a.t?b:a,null);
+  const timed=gs.filter(g=>g.started&&g.ended),longest=timed.reduce((a,b)=>!a||b.ended-b.started>a.ended-a.started?b:a,null);
+  const hostCount={};gs.forEach(g=>hostCount[g.loc]=(hostCount[g.loc]||0)+1);
+  const L=S.live;
+  if(L){
+    const seats=L.seats.filter(s=>s&&act(s.p)),now=Date.now(),pot=sum(L.seats.filter(Boolean).map(seatTot));
+    const playing=seats.filter(s=>!s.left),mx=Math.max(0,...playing.map(s=>(s.buys||[]).length));
+    const top=playing.filter(s=>(s.buys||[]).length===mx);
+    if(mx>=2&&top.length===1)add('live-buys',top[0].p,`${nmB(top[0].p)} כבר בכניסה ה${ORD[mx]||'מספר '+mx} שלו הערב: הכי הרבה כניסות על השולחן`);
+    if(bigPot&&pot>0){if(pot>bigPot.t)add('live-pot','',`שיא קופה! כבר ${bd(fmt(pot)+' ₪')} על השולחן, הכי הרבה אי פעם`);
+      else if(pot>=bigPot.t*0.5)add('live-pot','',`כבר ${bd(fmt(pot)+' ₪')} על השולחן. עוד ${bd(fmt(bigPot.t-pot)+' ₪')} ונשבור את שיא הקופה (${bd(fmt(bigPot.t)+' ₪')})`);
+      else add('live-pot','',`כרגע ${bd(fmt(pot)+' ₪')} על השולחן מ-${bd(playing.length)} שחקנים פעילים`)}
+    if(L.started){const el=now-L.started;
+      if(longest&&el>longest.ended-longest.started)add('live-time','',`זה כבר הערב הארוך ביותר שלנו: ${bd(hm(el))} שעות ועדיין משחקים`);
+      else if(longest&&el>=3600000)add('live-time','',`הערב נמשך כבר ${bd(hm(el))} שעות. השיא הוא ${bd(hm(longest.ended-longest.started))} (${bd(fdate(longest.date))})`);
+      if(el>=3600000){const one=playing.filter(s=>(s.buys||[]).length===1);if(one.length&&one.length<playing.length){const s=pick(one);add('live-first',s.p,`${nmB(s.p)} עדיין על הכניסה הראשונה שלו, ${bd(fmt(seatTot(s))+' ₪')} בלבד`)}}}
+    seats.filter(s=>s.left&&(+s.out||0)>seatTot(s)).forEach(s=>add('live-left',s.p,`${nmB(s.p)} פרט מוקדם ויצא עם ${bd(plainSigned(s.out-seatTot(s)))}`));
+    if(L.loc&&act(L.loc))add('live-host',L.loc,`הערב משחקים אצל ${nmB(L.loc)}. זה הערב ה-${bd((hostCount[L.loc]||0)+1)} שמתקיים אצלו`);
+    const sp=seats.map(s=>P.find(p=>p.id===s.p)).filter(Boolean);
+    if(sp.length>=2){const lead=sp[0];add('live-leader',lead.id,`המוביל בטבלה הכללית מבין היושבים הערב: ${nmB(lead.id)} עם ${bd(plainSigned(lead.net))}`)}
+  }
+  if(gs.length){
+    const gl=gs[gs.length-1],le=gl.entries.filter(e=>act(e.p)).map(e=>({...e,net:r1(e.out-e.in)})).sort((a,b)=>b.net-a.net);
+    const ctx=`בערב האחרון (${bd(fdate(gl.date))} אצל ${esc(pname(gl.loc,gl.locName))})`;
+    if(le[0]?.net>0)add('last-win',le[0].p,`${ctx} ${nmB(le[0].p)} לקח הכי הרבה: ${bd(plainSigned(le[0].net))}`);
+    const lo=le[le.length-1];if(lo&&lo.net<0)add('last-loss',lo.p,`${ctx} ${nmB(lo.p)} השאיר על השולחן ${bd(fmt(-lo.net)+' ₪')}. לא הערב שלו`);
+    if(!L){const [y,m,d]=gl.date.split('-').map(Number),days=Math.round((new Date().setHours(0,0,0,0)-new Date(y,m-1,d))/864e5);
+      add('since','',days<=0?'הערב האחרון היה היום':days===1?'הערב האחרון היה אתמול. מתי הבא?':`עברו ${bd(days)} ימים מאז הערב האחרון`)}
+  }
+  const best=ents.reduce((a,b)=>!a||b.net>a.net?b:a,null);
+  if(best&&best.net>0)add('rec-win',best.p,`ב-${bd(fdate(best.g.date))} ${nmB(best.p)} נכנס עם ${bd(fmt(best.in)+' ₪')} ויצא עם ${bd(fmt(best.out)+' ₪')}: הזכייה הגדולה בתולדות הקבוצה (${bd(plainSigned(best.net))})`);
+  const worst=ents.reduce((a,b)=>!a||b.net<a.net?b:a,null);
+  if(worst&&worst.net<0)add('rec-loss',worst.p,`הערב הכי יקר: ${nmB(worst.p)} השאיר ${bd(fmt(-worst.net)+' ₪')} ב-${bd(fdate(worst.g.date))}. מאז הוא כבר שכח מזה`);
+  if(bigPot&&!L)add('rec-pot','',`הקופה הגדולה הייתה ב-${bd(fdate(bigPot.g.date))} אצל ${esc(pname(bigPot.g.loc,bigPot.g.locName))}: ${bd(fmt(bigPot.t)+' ₪')}`);
+  if(longest&&!L)add('rec-time','',`הערב הארוך ביותר נמשך ${bd(hm(longest.ended-longest.started))} שעות (${bd(fdate(longest.date))} אצל ${esc(pname(longest.loc,longest.locName))})`);
+  if(P.length>=2){const [a,b]=P,gap=r1(a.net-b.net);
+    add('race',a.id,gap<=100?`קרב צמוד על הפסגה: רק ${bd(fmt(gap)+' ₪')} מפרידים בין ${nmB(a.id)} (${bd(plainSigned(a.net))}) ל${nmB(b.id)} (${bd(plainSigned(b.net))})`
+      :`${nmB(a.id)} מוביל בטבלה הכללית עם ${bd(plainSigned(a.net))}, פער של ${bd(fmt(gap)+' ₪')} מהמקום השני`);
+    const z=P[P.length-1];if(z.net<0)add('bottom',z.id,`${nmB(z.id)} סוגר את הטבלה עם ${bd(plainSigned(z.net))}. יש עוד הרבה ערבים לתקן`)}
+  P.forEach(p=>{if(p.cur>=2&&p.cs>0)add('streak-w',p.id,`${nmB(p.id)} ב-${bd(p.cur)} ערבים רצופים ברווח`);
+    if(p.cur>=2&&p.cs<0)add('streak-l',p.id,pick([`${nmB(p.id)} ב-${bd(p.cur)} ערבים רצופים בהפסד. אולי הערב זה ישתנה?`,`${nmB(p.id)} בסדרה של ${bd(p.cur)} הפסדים רצופים. הקלפים חייבים לו אחד`]))});
+  if(P.length){const bigIn=[...P].sort((a,b)=>b.in-a.in)[0];add('most-in',bigIn.id,`${nmB(bigIn.id)} הכניס הכי הרבה כסף מכולם: ${bd(fmt(bigIn.in)+' ₪')} ב-${bd(bigIn.n)} ערבים`);
+    const wr=P.filter(p=>p.n>=3).sort((a,b)=>b.wins/b.n-a.wins/a.n||b.n-a.n)[0];if(wr&&wr.wins)add('winrate',wr.id,`${nmB(wr.id)} ברווח ב-${bd(wr.wins)} מתוך ${bd(wr.n)} ערבים: אחוז ההצלחה הגבוה בקבוצה`);
+    const loyal=[...P].sort((a,b)=>b.n-a.n)[0];add('loyal',loyal.id,loyal.n===gs.length?`${nmB(loyal.id)} השתתף בכל ${bd(gs.length)} הערבים: הנאמן של הקבוצה`:`${nmB(loyal.id)} השתתף ב-${bd(loyal.n)} מתוך ${bd(gs.length)} ערבים, יותר מכולם`);
+    P.filter(p=>p.home.length>=2).forEach(p=>{const h=sum(p.home)/p.home.length;if(h>0)add('home',p.id,`${nmB(p.id)} מרוויח בממוצע ${bd(plainSigned(Math.round(h)))} כשהוא מארח. יתרון הבית?`)})}
+  const hk=Object.entries(hostCount).filter(([id])=>act(id)).sort((a,b)=>b[1]-a[1])[0];
+  if(hk&&hk[1]>=2)add('host',hk[0],`${nmB(hk[0])} המארח הקבוע: ${bd(hk[1])} מתוך ${bd(gs.length)} הערבים היו אצלו`);
+  if(gs.length)add('total','',`עד היום שוחקו ${bd(fmt(sum(pots.map(x=>x.t)))+' ₪')} ב-${bd(gs.length)} ערבים`);
+  if(!F.length)add('hello','','ברוכים הבאים לפוקר בנופי');
+  return F;
+}
+const TK={hist:[],html:'',t:null};
+function nextFact(){
+  const F=buildFacts(),live=F.filter(f=>f.cat.startsWith('live-')),recent=TK.hist.slice(-6),seen=TK.hist.slice(-10).map(h=>h.html);
+  const fresh=f=>!seen.includes(f.html)&&!recent.some(h=>h.cat===f.cat||(f.who&&h.who===f.who));
+  let pool=F.filter(fresh);
+  if(live.length&&TK.hist.length%2===0){const lp=live.filter(fresh);if(lp.length)pool=lp}
+  if(!pool.length)pool=F.filter(f=>f.html!==TK.html);
+  if(!pool.length)pool=F;
+  const f=pick(pool);TK.hist.push(f);if(TK.hist.length>12)TK.hist.shift();TK.html=f.html;return f.html;
+}
+function tickerHtml(){if(!TK.html)TK.html=nextFact();return `<div class="tick" id="tick" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 5.3 5.6.6-4.2 3.8 1.2 5.6L12 15.4 7 18.3l1.2-5.6L3 8.9l5.6-.6z"/></svg><span id="tk">${TK.html}</span></div>`}
+TK.t=setInterval(()=>{const el=document.getElementById('tick');if(!el||!S.ready)return;el.classList.add('f');setTimeout(()=>{const s=document.getElementById('tk');if(s)s.innerHTML=nextFact();const e2=document.getElementById('tick');e2&&e2.classList.remove('f')},300)},8000);
 function renderGame(){
   const el=$('#game');
   if(!S.ready){el.innerHTML=`<div class="state">${S.failed||'טוען נתונים…'}</div>`;return}
   const g=S.live;
   if(!g){
     el.innerHTML=`<div class="hero"><div class="tbl"><div class="rim"><div class="felt"><div class="line"></div><div class="pot"><small>השולחן פנוי</small><div class="chips"><i></i><i></i><i></i></div></div></div></div></div>
+    ${tickerHtml()}
     ${S.admin?`<p>מוכנים לערב? בחר תאריך ומיקום ופתח את השולחן.</p><div class="acts"><button class="btn gold" id="newg">משחק חדש</button></div>`:`<p>אין משחק פעיל כרגע. כשייפתח ערב חדש, השולחן יופיע כאן בזמן אמת.</p>`}</div>`;
     S.admin&&(el.querySelector('#newg').onclick=()=>startSheet());return}
   const seated=g.seats.filter(Boolean),pot=sum(seated.map(seatTot)),out=sum(seated.filter(s=>s.left).map(s=>+s.out||0));
@@ -68,6 +143,7 @@ function renderGame(){
     const nm=pname(s.p,s.n).split(' '),b=s.buys||[];const bk=b.length>4?`…${b.slice(-3).join('·')}`:b.join('·');
     return `<button class="seat${s.left?' left':''}" style="${st}" data-seat="${i}"><span class="nm">${esc(nm[0])}<br>${esc(nm.slice(1).join(' '))}</span><span class="tot num">${fmt(seatTot(s))} ₪</span>${s.left?`<span class="lf num">פרט ${fmt(s.out)} ₪</span>`:`<span class="bk num">${esc(bk)||'—'}</span>`}</button>`}).join('');
   el.innerHTML=`<div class="ghead"><div class="meta"><b>${esc(fdate(g.date,1))}</b><span class="mut">אצל ${esc(pname(g.loc))}</span>${clockHtml(g)}</div>${S.admin?`<button class="btn sm ghost" id="edl">שינוי תאריך / מיקום</button>`:''}</div>
+  ${tickerHtml()}
   <div class="tbl"><div class="rim"><div class="felt"><div class="line"></div><div class="pot"><small>על השולחן</small><b class="num">${fmt(pot-out)} ₪</b><small>${seated.filter(s=>!s.left).length} משחקים · סה״כ נכנס ${fmt(pot)} ₪</small></div></div></div>${seats}</div>
   ${S.admin?`<div class="acts"><button class="btn gold" id="sum">סיכום משחק</button><div class="row"><button class="btn sm" id="one">פריטת שחקן בודד</button><button class="btn sm danger" id="cancel">ביטול משחק</button></div></div>`:`<p class="note" style="text-align:center">צפייה בלבד – השולחן מתעדכן בזמן אמת</p>`}`;
   el.querySelectorAll('[data-seat]').forEach(b=>b.onclick=()=>{const i=+b.dataset.seat;g.seats[i]?seatSheet(i):pickSheet(i)});
