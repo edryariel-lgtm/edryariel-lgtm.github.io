@@ -189,7 +189,7 @@ function agg(gs){const P={};
   return Object.values(P)}
 function tbl(head,rows){return `<div class="scroll"><table><thead><tr>${head.map(h=>`<th${h[1]?' class="n"':''}>${h[0]}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`}
 let chartData=null;
-const EXCL=new Set(['p10','p11','p12','p13']);
+const EXCL={has:id=>!!S.players[id]?.archived};
 const profitTbl=(title,list)=>`<div class="card st"><h3>${title}</h3><p class="note">מהרווחי ביותר להפסדי ביותר</p>${tbl([['#'],['שחקן'],['ערבים',1],['כניסות ₪',1],['משיכות ₪',1],['רווח נקי ₪',1]],list.map((p,i)=>`<tr><td class="rk">${i+1}</td><td><b>${esc(p.name)}</b></td><td class="n num">${p.n}</td><td class="n">${nm(p.in)}</td><td class="n">${nm(p.out)}</td><td class="n"><b>${sn(p.net)}</b></td></tr>`))}</div>`;
 function renderStats(){
   const el=$('#stats');if(!S.ready){el.innerHTML=`<div class="state">${S.failed||'טוען…'}</div>`;return}
