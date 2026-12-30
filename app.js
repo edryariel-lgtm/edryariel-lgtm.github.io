@@ -127,7 +127,7 @@ function nextFact(){
   const f=pick(pool);TK.hist.push(f);if(TK.hist.length>12)TK.hist.shift();TK.html=f.html;return f.html;
 }
 function tickerHtml(){if(!TK.html)TK.html=nextFact();return `<div class="tick" id="tick" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 5.3 5.6.6-4.2 3.8 1.2 5.6L12 15.4 7 18.3l1.2-5.6L3 8.9l5.6-.6z"/></svg><span id="tk">${TK.html}</span></div>`}
-TK.t=setInterval(()=>{const el=document.getElementById('tick');if(!el||!S.ready)return;el.classList.add('f');setTimeout(()=>{const s=document.getElementById('tk');if(s)s.innerHTML=nextFact();const e2=document.getElementById('tick');e2&&e2.classList.remove('f')},300)},8000);
+TK.t=setInterval(()=>{const el=document.getElementById('tick');if(!el||!S.ready)return;el.classList.add('f');setTimeout(()=>{const s=document.getElementById('tk');if(s)s.innerHTML=nextFact();const e2=document.getElementById('tick');e2&&e2.classList.remove('f')},300)},15000);
 function renderGame(){
   const el=$('#game');
   if(!S.ready){el.innerHTML=`<div class="state">${S.failed||'טוען נתונים…'}</div>`;return}
